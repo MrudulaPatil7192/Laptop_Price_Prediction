@@ -7,20 +7,18 @@ from flask import Flask, render_template_string, request, jsonify
 
 app = Flask(__name__)
 
-# Base directory pathing for Vercel execution environment
+# Resolve base path for Vercel execution context
 BASE_DIR = Path(__file__).resolve().parent
 
-# List of common names people use for saving ML model pipelines
+# Automatically detect model files in the project directory
 POSSIBLE_MODEL_NAMES = [
+    "pipe.pkl",
     "laptop_model.pkl",
     "model.pkl",
-    "pipe.pkl",
     "df.pkl",
-    "laptop_model.joblib",
-    "model.joblib",
     "pipe.joblib",
-    "laptop_model.sav",
-    "model.sav"
+    "laptop_model.joblib",
+    "model.joblib"
 ]
 
 model = None
@@ -28,11 +26,10 @@ model_status = "Offline (Fallback Active)"
 found_model_path = None
 load_error_details = ""
 
-# Scan project root directory for any valid model file
 for name in POSSIBLE_MODEL_NAMES:
-    candidate_path = BASE_DIR / name
-    if candidate_path.exists():
-        found_model_path = candidate_path
+    candidate = BASE_DIR / name
+    if candidate.exists():
+        found_model_path = candidate
         break
 
 if found_model_path:
@@ -43,336 +40,425 @@ if found_model_path:
         else:
             with open(found_model_path, 'rb') as f:
                 model = pickle.load(f)
-        model_status = "Online"
+        model_status = "Online (ML Model Active)"
     except Exception as e:
         model_status = "Fallback Active (Error loading pickle)"
         load_error_details = str(e)
-else:
-    load_error_details = f"Scanned '{BASE_DIR}', model file missing."
 
 FEATURE_COLUMNS = [
     'Company', 'TypeName', 'Ram', 'Weight', 'Touchscreen', 
     'Ips', 'Ppi', 'Cpu_brand', 'HDD', 'SSD', 'Gpu_brand', 'Os'
 ]
 
-HTML_LAYOUT = """
+POWER_BI_HTML = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Laptop Price Estimator AI</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <title>Laptop Valuation Dashboard | Power BI AI Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg: #0b0f19;
-            --card-bg: rgba(23, 31, 51, 0.82);
-            --border: rgba(56, 189, 248, 0.25);
-            --accent-cyan: #38bdf8;
-            --accent-purple: #8b5cf6;
-            --text-main: #f8fafc;
-            --text-sub: #94a3b8;
+            --pbi-bg: #111827;
+            --pbi-card: #1f2937;
+            --pbi-card-accent: #374151;
+            --pbi-yellow: #f2c811;
+            --pbi-cyan: #00d8d6;
+            --pbi-blue: #2563eb;
+            --pbi-green: #10b981;
+            --pbi-red: #ef4444;
+            --text-primary: #f9fafb;
+            --text-secondary: #9ca3af;
+            --border-color: #374151;
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', -apple-system, sans-serif; }
 
         body {
+            background-color: var(--pbi-bg);
+            color: var(--text-primary);
             min-height: 100vh;
-            background-color: var(--bg);
-            color: var(--text-main);
+            padding: 1.5rem;
+        }
+
+        /* Power BI Top Navigation Bar */
+        .pbi-navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #111827;
+            border-bottom: 2px solid var(--pbi-yellow);
+            padding: 0.75rem 1.5rem;
+            margin-bottom: 1.5rem;
+            border-radius: 8px;
+        }
+
+        .pbi-title {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+
+        .pbi-logo-icon {
+            width: 28px;
+            height: 28px;
+            background: var(--pbi-yellow);
+            border-radius: 4px;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 2rem 1rem;
-            position: relative;
-            overflow-x: hidden;
+            color: #000;
+            font-weight: 900;
+            font-size: 0.9rem;
         }
 
-        .glow-orb {
-            position: absolute;
-            border-radius: 50%;
-            filter: blur(120px);
-            z-index: 0;
-            animation: pulseGlow 9s ease-in-out infinite alternate;
-        }
-        .orb-1 { width: 480px; height: 480px; background: rgba(56, 189, 248, 0.2); top: -10%; left: -10%; }
-        .orb-2 { width: 450px; height: 450px; background: rgba(139, 92, 246, 0.22); bottom: -10%; right: -10%; animation-delay: -4.5s; }
-
-        @keyframes pulseGlow {
-            0% { transform: scale(1) translate(0, 0); }
-            100% { transform: scale(1.18) translate(35px, 25px); }
-        }
-
-        .container {
-            position: relative;
-            z-index: 1;
-            width: 100%;
-            max-width: 850px;
-            background: var(--card-bg);
-            backdrop-filter: blur(24px);
-            border: 1px solid var(--border);
-            border-radius: 28px;
-            padding: 2.5rem;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-        }
-
-        header { text-align: center; margin-bottom: 2rem; }
-
-        .status-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.35rem 0.95rem;
-            border-radius: 9999px;
+        .status-pill {
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
             font-size: 0.8rem;
             font-weight: 600;
-            margin-bottom: 0.8rem;
-        }
-        .status-online { background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
-        .status-offline { background: rgba(234, 179, 8, 0.12); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.3); }
-
-        header h1 {
-            font-size: 2.2rem;
-            font-weight: 800;
-            background: linear-gradient(135deg, #38bdf8, #c084fc, #f472b6);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
         }
 
-        header p { color: var(--text-sub); font-size: 0.95rem; margin-top: 0.4rem; }
+        .status-online { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid var(--pbi-green); }
+        .status-offline { background: rgba(242, 200, 17, 0.2); color: var(--pbi-yellow); border: 1px solid var(--pbi-yellow); }
 
-        .form-grid {
+        /* Dashboard Grid Layout */
+        .dashboard-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 1.2rem;
+            grid-template-columns: 2fr 1fr;
+            gap: 1.5rem;
+            max-width: 1400px;
+            margin: 0 auto;
         }
 
-        .input-group { display: flex; flex-direction: column; gap: 0.4rem; }
-        .input-group label { font-size: 0.75rem; font-weight: 600; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.05em; }
+        @media (max-width: 1024px) {
+            .dashboard-grid { grid-template-columns: 1fr; }
+        }
 
-        .input-group input, .input-group select {
-            background: rgba(15, 23, 42, 0.7);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+        .pbi-panel {
+            background: var(--pbi-card);
+            border: 1px solid var(--border-color);
             border-radius: 12px;
-            padding: 0.75rem 1rem;
-            color: #fff;
+            padding: 1.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+        }
+
+        .panel-header {
             font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            margin-bottom: 1.25rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        /* Power BI Form Grid Controls */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.25rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .form-group label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .form-group select, .form-group input {
+            background: #111827;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.65rem 0.85rem;
+            color: var(--text-primary);
+            font-size: 0.9rem;
             outline: none;
-            transition: all 0.25s ease;
+            transition: border-color 0.2s;
         }
 
-        .input-group input:focus, .input-group select:focus {
-            border-color: var(--accent-cyan);
-            box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+        .form-group select:focus, .form-group input:focus {
+            border-color: var(--pbi-yellow);
         }
 
-        .btn-submit {
+        .btn-predict {
             grid-column: 1 / -1;
-            margin-top: 1rem;
-            background: linear-gradient(135deg, var(--accent-cyan) 0%, var(--accent-purple) 100%);
-            color: #fff;
+            background: linear-gradient(90deg, #f2c811 0%, #eab308 100%);
+            color: #000;
             border: none;
-            padding: 1.1rem;
-            border-radius: 14px;
-            font-size: 1.05rem;
+            padding: 0.9rem;
+            border-radius: 8px;
+            font-size: 1rem;
             font-weight: 700;
             cursor: pointer;
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.4);
-        }
-
-        .btn-submit:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 25px rgba(56, 189, 248, 0.6);
-        }
-
-        .result-card {
-            margin-top: 2rem;
-            padding: 1.8rem;
-            background: linear-gradient(135deg, rgba(56, 189, 248, 0.18) 0%, rgba(139, 92, 246, 0.18) 100%);
-            border: 1px solid rgba(56, 189, 248, 0.4);
-            border-radius: 20px;
-            text-align: center;
-        }
-
-        .result-card h3 { font-size: 0.85rem; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.1em; }
-        .prediction-value-inr { font-size: 2.8rem; font-weight: 800; color: #ffffff; margin-top: 0.2rem; }
-        .prediction-value-usd { font-size: 1.25rem; font-weight: 700; color: #c084fc; margin-top: 0.3rem; }
-
-        .note-box {
             margin-top: 1rem;
+            transition: transform 0.1s, filter 0.2s;
+        }
+
+        .btn-predict:hover {
+            filter: brightness(1.1);
+            transform: translateY(-1px);
+        }
+
+        /* Power BI Analytics Right Panel */
+        .kpi-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            height: 100%;
+        }
+
+        .kpi-card {
+            background: #111827;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 1.25rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .kpi-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 4px;
+            background: var(--pbi-yellow);
+        }
+
+        .kpi-card.blue::before { background: var(--pbi-cyan); }
+        .kpi-card.green::before { background: var(--pbi-green); }
+
+        .kpi-title { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; }
+        .kpi-value-main { font-size: 2.2rem; font-weight: 800; color: #fff; margin: 0.2rem 0; }
+        .kpi-value-sub { font-size: 1.1rem; font-weight: 600; color: var(--pbi-cyan); }
+
+        .spec-bar {
+            margin-top: 0.8rem;
+            background: #374151;
+            height: 6px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .spec-progress {
+            height: 100%;
+            background: var(--pbi-yellow);
+        }
+
+        .info-note {
             font-size: 0.8rem;
-            color: #facc15;
+            color: var(--pbi-yellow);
+            background: rgba(242, 200, 17, 0.1);
+            padding: 0.75rem;
+            border-radius: 6px;
+            border: 1px solid rgba(242, 200, 17, 0.3);
+            margin-top: 1rem;
         }
     </style>
 </head>
 <body>
-    <div class="glow-orb orb-1"></div>
-    <div class="glow-orb orb-2"></div>
 
-    <div class="container">
-        <header>
-            <div class="status-badge {% if model_status == 'Online' %}status-online{% else %}status-offline{% endif %}">
-                &#9679; AI Engine: {{ model_status }}
-            </div>
-            <h1>Laptop Price Estimator</h1>
-            <p>Smart Valuation Engine (INR & USD)</p>
-        </header>
+    <nav class="pbi-navbar">
+        <div class="pbi-title">
+            <div class="pbi-logo-icon">📊</div>
+            <span>Laptop Valuation Dashboard</span>
+        </div>
+        <div class="status-pill {% if 'Online' in model_status %}status-online{% else %}status-offline{% endif %}">
+            ● Engine: {{ model_status }}
+        </div>
+    </nav>
 
-        <form method="POST" action="/" class="form-grid">
-            <div class="input-group">
-                <label>Brand</label>
-                <select name="Company">
-                    {% for brand in ['Dell', 'HP', 'Lenovo', 'Asus', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung'] %}
-                        <option value="{{ brand }}" {% if inputs and inputs['Company'] == brand %}selected{% endif %}>{{ brand }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+    <div class="dashboard-grid">
+        <!-- Left Panel: Form Slicers -->
+        <div class="pbi-panel">
+            <div class="panel-header">⚙️ Hardware Feature Slicers</div>
+            <form method="POST" action="/" class="controls-grid">
+                <div class="form-group">
+                    <label>Company / Brand</label>
+                    <select name="Company">
+                        {% for b in ['Dell', 'HP', 'Lenovo', 'Asus', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung'] %}
+                            <option value="{{ b }}" {% if inputs and inputs['Company'] == b %}selected{% endif %}>{{ b }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>Type Name</label>
-                <select name="TypeName">
-                    {% for t in ['Notebook', 'Gaming', 'Ultrabook', '2 in 1 Convertible', 'Workstation', 'Netbook'] %}
-                        <option value="{{ t }}" {% if inputs and inputs['TypeName'] == t %}selected{% endif %}>{{ t }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>Category Type</label>
+                    <select name="TypeName">
+                        {% for t in ['Notebook', 'Gaming', 'Ultrabook', '2 in 1 Convertible', 'Workstation', 'Netbook'] %}
+                            <option value="{{ t }}" {% if inputs and inputs['TypeName'] == t %}selected{% endif %}>{{ t }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>RAM (GB)</label>
-                <select name="Ram">
-                    {% for r in [2, 4, 6, 8, 12, 16, 24, 32, 64] %}
-                        <option value="{{ r }}" {% if inputs and inputs['Ram'] == r|string %}selected{% elif not inputs and r == 8 %}selected{% endif %}>{{ r }} GB</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>RAM (GB)</label>
+                    <select name="Ram">
+                        {% for r in [2, 4, 6, 8, 12, 16, 24, 32, 64] %}
+                            <option value="{{ r }}" {% if inputs and inputs['Ram'] == r|string %}selected{% elif not inputs and r == 8 %}selected{% endif %}>{{ r }} GB</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>Weight (kg)</label>
-                <input type="number" step="0.1" name="Weight" value="{{ inputs['Weight'] if inputs else '1.8' }}" required>
-            </div>
+                <div class="form-group">
+                    <label>Weight (kg)</label>
+                    <input type="number" step="0.1" name="Weight" value="{{ inputs['Weight'] if inputs else '1.8' }}" required>
+                </div>
 
-            <div class="input-group">
-                <label>Touchscreen</label>
-                <select name="Touchscreen">
-                    <option value="0" {% if inputs and inputs['Touchscreen'] == '0' %}selected{% endif %}>No (0)</option>
-                    <option value="1" {% if inputs and inputs['Touchscreen'] == '1' %}selected{% endif %}>Yes (1)</option>
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>Touchscreen</label>
+                    <select name="Touchscreen">
+                        <option value="0" {% if inputs and inputs['Touchscreen'] == '0' %}selected{% endif %}>No</option>
+                        <option value="1" {% if inputs and inputs['Touchscreen'] == '1' %}selected{% endif %}>Yes</option>
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>IPS Display</label>
-                <select name="Ips">
-                    <option value="0" {% if inputs and inputs['Ips'] == '0' %}selected{% endif %}>No (0)</option>
-                    <option value="1" {% if inputs and inputs['Ips'] == '1' %}selected{% endif %}>Yes (1)</option>
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>IPS Panel</label>
+                    <select name="Ips">
+                        <option value="0" {% if inputs and inputs['Ips'] == '0' %}selected{% endif %}>No</option>
+                        <option value="1" {% if inputs and inputs['Ips'] == '1' %}selected{% endif %}>Yes</option>
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>Screen PPI</label>
-                <input type="number" step="any" name="Ppi" value="{{ inputs['Ppi'] if inputs else '141' }}" required>
-            </div>
+                <div class="form-group">
+                    <label>Screen PPI</label>
+                    <input type="number" step="any" name="Ppi" value="{{ inputs['Ppi'] if inputs else '141' }}" required>
+                </div>
 
-            <div class="input-group">
-                <label>CPU Brand</label>
-                <select name="Cpu_brand">
-                    {% for cpu in ['Intel Core i5', 'Intel Core i7', 'Intel Core i3', 'AMD Processor', 'Other Intel Processor'] %}
-                        <option value="{{ cpu }}" {% if inputs and inputs['Cpu_brand'] == cpu %}selected{% endif %}>{{ cpu }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>CPU Series</label>
+                    <select name="Cpu_brand">
+                        {% for cpu in ['Intel Core i5', 'Intel Core i7', 'Intel Core i3', 'AMD Processor', 'Other Intel Processor'] %}
+                            <option value="{{ cpu }}" {% if inputs and inputs['Cpu_brand'] == cpu %}selected{% endif %}>{{ cpu }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>HDD Storage (GB)</label>
-                <select name="HDD">
-                    {% for hdd in [0, 128, 256, 512, 1024, 2048] %}
-                        <option value="{{ hdd }}" {% if inputs and inputs['HDD'] == hdd|string %}selected{% endif %}>{{ hdd }} GB</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>HDD Storage (GB)</label>
+                    <select name="HDD">
+                        {% for hdd in [0, 128, 256, 512, 1024, 2048] %}
+                            <option value="{{ hdd }}" {% if inputs and inputs['HDD'] == hdd|string %}selected{% endif %}>{{ hdd }} GB</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>SSD Storage (GB)</label>
-                <select name="SSD">
-                    {% for ssd in [0, 8, 128, 256, 512, 1024] %}
-                        <option value="{{ ssd }}" {% if inputs and inputs['SSD'] == ssd|string %}selected{% elif not inputs and ssd == 256 %}selected{% endif %}>{{ ssd }} GB</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>SSD Storage (GB)</label>
+                    <select name="SSD">
+                        {% for ssd in [0, 8, 128, 256, 512, 1024] %}
+                            <option value="{{ ssd }}" {% if inputs and inputs['SSD'] == ssd|string %}selected{% elif not inputs and ssd == 256 %}selected{% endif %}>{{ ssd }} GB</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>GPU Brand</label>
-                <select name="Gpu_brand">
-                    {% for gpu in ['Intel', 'Nvidia', 'AMD'] %}
-                        <option value="{{ gpu }}" {% if inputs and inputs['Gpu_brand'] == gpu %}selected{% endif %}>{{ gpu }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>GPU Vendor</label>
+                    <select name="Gpu_brand">
+                        {% for gpu in ['Intel', 'Nvidia', 'AMD'] %}
+                            <option value="{{ gpu }}" {% if inputs and inputs['Gpu_brand'] == gpu %}selected{% endif %}>{{ gpu }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <div class="input-group">
-                <label>Operating System</label>
-                <select name="Os">
-                    {% for os_opt in ['Windows', 'Mac', 'Others/No OS'] %}
-                        <option value="{{ os_opt }}" {% if inputs and inputs['Os'] == os_opt %}selected{% endif %}>{{ os_opt }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+                <div class="form-group">
+                    <label>Operating System</label>
+                    <select name="Os">
+                        {% for os_opt in ['Windows', 'Mac', 'Others/No OS'] %}
+                            <option value="{{ os_opt }}" {% if inputs and inputs['Os'] == os_opt %}selected{% endif %}>{{ os_opt }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
 
-            <button type="submit" class="btn-submit">
-                ✨ Estimate Laptop Price ✨
-            </button>
-        </form>
+                <button type="submit" class="btn-predict">⚡ Calculate Valuation Matrix</button>
+            </form>
+        </div>
 
-        {% if inr_price is not none %}
-            <div class="result-card">
-                <h3>Estimated Laptop Valuation</h3>
-                <div class="prediction-value-inr">₹{{ inr_formatted }}</div>
-                <div class="prediction-value-usd">Approx. ${{ "{:,.2f}".format(usd_price) }} USD</div>
+        <!-- Right Panel: Power BI KPI Analytics Cards -->
+        <div class="pbi-panel">
+            <div class="panel-header">📈 Valuation Analytics</div>
+            <div class="kpi-container">
+                <div class="kpi-card">
+                    <div class="kpi-title">Estimated Valuation (INR)</div>
+                    <div class="kpi-value-main">
+                        {% if inr_price is not none %}₹{{ inr_formatted }}{% else %}₹0.00{% endif %}
+                    </div>
+                    <div class="spec-bar"><div class="spec-progress" style="width: 75%;"></div></div>
+                </div>
+
+                <div class="kpi-card blue">
+                    <div class="kpi-title">Global Price Equivalent (USD)</div>
+                    <div class="kpi-value-sub">
+                        {% if usd_price is not none %}${{ "{:,.2f}".format(usd_price) }} USD{% else %}$0.00 USD{% endif %}
+                    </div>
+                </div>
+
+                <div class="kpi-card green">
+                    <div class="kpi-title">System Status</div>
+                    <div style="font-weight: 700; margin-top: 0.4rem; color: #fff;">
+                        {% if fallback_used %}Rule-Based Engine Active{% else %}ML Model Active{% endif %}
+                    </div>
+                </div>
+
                 {% if fallback_used %}
-                    <div class="note-box">⚠️ Estimated using rule-based algorithm (upload model file to GitHub to enable ML model).</div>
+                    <div class="info-note">
+                        ⚠️ <strong>Model file notice:</strong> Run <code>git add -f pipe.pkl</code> and push to GitHub to connect your trained ML model file.
+                    </div>
                 {% endif %}
             </div>
-        {% endif %}
+        </div>
     </div>
+
 </body>
 </html>
 """
 
-def format_inr(amount_inr):
-    if amount_inr >= 100000:
-        return f"{amount_inr / 100000:.2f} Lakhs"
-    return f"{amount_inr:,.2f}"
+def format_inr(amount):
+    if amount >= 100000:
+        return f"{amount / 100000:.2f} Lakhs"
+    return f"{amount:,.2f}"
 
-def fallback_heuristic_prediction(data_source):
-    base_price = 25000.0
-    ram = int(data_source.get('Ram', 8))
-    ssd = int(data_source.get('SSD', 256))
-    hdd = int(data_source.get('HDD', 0))
-    touch = int(data_source.get('Touchscreen', 0))
-    ips = int(data_source.get('Ips', 0))
-    brand = str(data_source.get('Company', 'Dell'))
-    cpu = str(data_source.get('Cpu_brand', 'Intel Core i5'))
+def fallback_heuristic(data):
+    base = 25000.0
+    ram = int(data.get('Ram', 8))
+    ssd = int(data.get('SSD', 256))
+    hdd = int(data.get('HDD', 0))
+    touch = int(data.get('Touchscreen', 0))
+    ips = int(data.get('Ips', 0))
+    brand = str(data.get('Company', 'Dell'))
+    cpu = str(data.get('Cpu_brand', 'Intel Core i5'))
 
-    base_price += ram * 2200
-    base_price += ssd * 60
-    base_price += hdd * 15
-    if touch: base_price += 8000
-    if ips: base_price += 4000
-    if brand == 'Apple': base_price += 35000
-    if 'i7' in cpu: base_price += 15000
-    
-    return base_price
+    base += ram * 2200 + ssd * 60 + hdd * 15
+    if touch: base += 8000
+    if ips: base += 4000
+    if brand == 'Apple': base += 35000
+    if 'i7' in cpu: base += 15000
+    return base
 
-def execute_prediction(data_source):
+def calculate_prediction(data):
     fallback_used = False
-    
     if model is None:
-        inr_val = fallback_heuristic_prediction(data_source)
+        inr_val = fallback_heuristic(data)
         fallback_used = True
     else:
         input_dict = {}
         for col in FEATURE_COLUMNS:
-            val = data_source[col]
+            val = data[col]
             if col in ['Ram', 'HDD', 'SSD', 'Touchscreen', 'Ips']:
                 input_dict[col] = [int(val)]
             elif col in ['Weight', 'Ppi']:
@@ -381,10 +467,8 @@ def execute_prediction(data_source):
                 input_dict[col] = [str(val)]
 
         df_input = pd.DataFrame(input_dict)
-        prediction = model.predict(df_input)[0]
-        inr_val = float(prediction)
-        
-        # Handle log-transformed model outputs (e.g., np.log(price))
+        pred = model.predict(df_input)[0]
+        inr_val = float(pred)
         if inr_val < 25:
             inr_val = float(np.exp(inr_val))
 
@@ -394,19 +478,17 @@ def execute_prediction(data_source):
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
-    inr_price = None
-    inr_formatted = None
-    usd_price = None
+    inr_price, inr_formatted, usd_price = None, None, None
     fallback_used = False
     inputs = None
 
     if request.method == 'POST':
         inputs = request.form
-        inr_price, inr_formatted, usd_price, fallback_used = execute_prediction(inputs)
+        inr_price, inr_formatted, usd_price, fallback_used = calculate_prediction(inputs)
 
     return render_template_string(
-        HTML_LAYOUT, 
-        model_status=model_status, 
+        POWER_BI_HTML,
+        model_status=model_status,
         inr_price=inr_price,
         inr_formatted=inr_formatted,
         usd_price=usd_price,
@@ -414,22 +496,8 @@ def home():
         inputs=inputs
     )
 
-@app.route('/predict', methods=['POST'])
-def predict_api():
-    try:
-        data = request.get_json()
-        inr_val, inr_fmt, usd_val, fallback_used = execute_prediction(data)
-        return jsonify({
-            'prediction_inr': inr_val,
-            'prediction_inr_formatted': f"₹{inr_fmt}",
-            'prediction_usd': usd_val,
-            'fallback_used': fallback_used
-        })
-    except Exception as e:
-        return jsonify({'error': str(e)}), 400
-
 app = app
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port, debug=False)
+    app.run(host='0.0.0.0', port=port)
