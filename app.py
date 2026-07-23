@@ -1,19 +1,45 @@
 import os
 import pickle
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from flask import Flask, render_template_string, request, jsonify
 
 app = Flask(__name__)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# Resolve base directory robustly for Vercel / Cloud environments
+BASE_DIR = Path(__file__).resolve().parent
 
-# Checks for laptop_model.pkl or model.pkl in the root directory
-MODEL_PATH = os.path.join(BASE_DIR, 'laptop_model.pkl')
-if not os.path.exists(MODEL_PATH):
-    MODEL_PATH = os.path.join(BASE_DIR, 'model.pkl')
+# Check for model files with different potential extensions/names
+POSSIBLE_MODEL_PATHS = [
+    BASE_DIR / "laptop_model.pkl",
+    BASE_DIR / "model.pkl",
+    BASE_DIR / "laptop_model.sav",
+    BASE_DIR / "model.sav",
+    BASE_DIR / "laptop_model.joblib"
+]
 
-# Expected feature columns for the Laptop Price Prediction model
+model = None
+model_status = "Offline"
+found_model_path = None
+
+for path in POSSIBLE_MODEL_PATHS:
+    if path.exists():
+        found_model_path = path
+        break
+
+# Load the pickle file safely
+if found_model_path:
+    try:
+        with open(found_model_path, 'rb') as f:
+            model = pickle.load(f)
+        model_status = "Online"
+    except Exception as e:
+        model_status = f"Error loading model: {str(e)}"
+else:
+    model_status = "Missing"
+
+# Feature names used during model training
 FEATURE_COLUMNS = [
     'Company',
     'TypeName',
@@ -29,27 +55,13 @@ FEATURE_COLUMNS = [
     'Os'
 ]
 
-model = None
-model_status = "Offline"
-
-# Load pickled model (or pipeline)
-if os.path.exists(MODEL_PATH):
-    try:
-        with open(MODEL_PATH, 'rb') as f:
-            model = pickle.load(f)
-        model_status = "Online"
-    except Exception as e:
-        model_status = "Error"
-else:
-    model_status = "Missing"
-
 HTML_LAYOUT = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>💻 Laptop Price Estimator AI 💻</title>
+    <title>Laptop Price Estimator AI</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -286,7 +298,7 @@ HTML_LAYOUT = """
             <div class="status-badge {% if model_status == 'Online' %}status-online{% else %}status-offline{% endif %}">
                 ● AI Engine {{ model_status }}
             </div>
-            <h1>💻 Laptop Price Estimator 💻</h1>
+            <h1>Laptop Price Estimator</h1>
             <p>Smart Valuation Engine (INR & USD)</p>
         </header>
 
@@ -390,7 +402,7 @@ HTML_LAYOUT = """
             </div>
 
             <button type="submit" class="btn-submit">
-                ✨ Estimate Laptop Price ✨
+                Estimate Laptop Price
             </button>
         </form>
 
@@ -413,23 +425,21 @@ HTML_LAYOUT = """
 """
 
 def format_inr(amount_inr):
-    """Formats numeric INR into Lakhs or standard comma formatting."""
+    """Formats numeric INR into Lakhs or standard comma representation."""
     if amount_inr >= 100000:
         return f"{amount_inr / 100000:.2f} Lakhs"
     else:
         return f"{amount_inr:,.2f}"
 
 def execute_prediction(data_source):
-    """Parses features and runs prediction through the pipeline/model."""
     if model is None:
-        raise ValueError("Model is not loaded. Ensure laptop_model.pkl exists in the root directory.")
+        raise ValueError(f"Model file is missing or failed to load. Ensure 'laptop_model.pkl' or 'model.pkl' is uploaded to root directory.")
     
     input_dict = {}
     for col in FEATURE_COLUMNS:
         if col not in data_source:
             raise KeyError(f"Missing required feature: '{col}'")
         val = data_source[col]
-        # Parse numeric features vs string/categorical features
         if col in ['Ram', 'HDD', 'SSD', 'Touchscreen', 'Ips']:
             input_dict[col] = [int(val)]
         elif col in ['Weight', 'Ppi']:
@@ -439,14 +449,11 @@ def execute_prediction(data_source):
 
     df_input = pd.DataFrame(input_dict)
     
-    # Predict (Handles log-transformed models if applied, otherwise raw price)
     prediction = model.predict(df_input)[0]
     
-    # If the target variable was log-transformed (e.g. np.log(price)), exponentiate:
-    # prediction = np.exp(prediction)
-    
+    # If trained with log transformation (e.g. np.log(price)), apply np.exp(prediction)
     inr_val = max(0.0, float(prediction))
-    usd_val = inr_val / 83.50  # Approx conversion rate
+    usd_val = inr_val / 83.50
     
     return inr_val, format_inr(inr_val), usd_val
 
@@ -487,6 +494,9 @@ def predict_api():
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 400
+
+# Required for Vercel Serverless Function deployment
+app = app
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
