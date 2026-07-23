@@ -7,10 +7,10 @@ from flask import Flask, render_template_string, request, jsonify
 
 app = Flask(__name__)
 
-# Resolve base directory robustly for Vercel / Cloud environments
+# Base directory pathing for Vercel
 BASE_DIR = Path(__file__).resolve().parent
 
-# List of all possible model filenames & extensions to scan automatically
+# Check for model files
 POSSIBLE_MODEL_NAMES = [
     "laptop_model.pkl",
     "model.pkl",
@@ -22,21 +22,18 @@ POSSIBLE_MODEL_NAMES = [
 ]
 
 model = None
-model_status = "Missing"
+model_status = "Offline (Fallback Active)"
 found_model_path = None
 load_error_details = ""
 
-# Scan project root for any valid model file
 for name in POSSIBLE_MODEL_NAMES:
     candidate_path = BASE_DIR / name
     if candidate_path.exists():
         found_model_path = candidate_path
         break
 
-# Attempt to load the discovered model
 if found_model_path:
     try:
-        # Check joblib vs pickle
         if str(found_model_path).endswith('.joblib'):
             import joblib
             model = joblib.load(found_model_path)
@@ -45,25 +42,14 @@ if found_model_path:
                 model = pickle.load(f)
         model_status = "Online"
     except Exception as e:
-        model_status = "Error Loading"
+        model_status = "Fallback Active (Error loading pickle)"
         load_error_details = str(e)
 else:
-    load_error_details = f"Scanned folder '{BASE_DIR}', but could not find any of: {POSSIBLE_MODEL_NAMES}"
+    load_error_details = f"Scanned '{BASE_DIR}', model file missing."
 
-# Expected feature columns for predictions
 FEATURE_COLUMNS = [
-    'Company',
-    'TypeName',
-    'Ram',
-    'Weight',
-    'Touchscreen',
-    'Ips',
-    'Ppi',
-    'Cpu_brand',
-    'HDD',
-    'SSD',
-    'Gpu_brand',
-    'Os'
+    'Company', 'TypeName', 'Ram', 'Weight', 'Touchscreen', 
+    'Ips', 'Ppi', 'Cpu_brand', 'HDD', 'SSD', 'Gpu_brand', 'Os'
 ]
 
 HTML_LAYOUT = """
@@ -85,12 +71,7 @@ HTML_LAYOUT = """
             --text-sub: #94a3b8;
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Plus Jakarta Sans', sans-serif;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
 
         body {
             min-height: 100vh;
@@ -111,21 +92,8 @@ HTML_LAYOUT = """
             z-index: 0;
             animation: pulseGlow 9s ease-in-out infinite alternate;
         }
-        .orb-1 {
-            width: 480px;
-            height: 480px;
-            background: rgba(56, 189, 248, 0.2);
-            top: -10%;
-            left: -10%;
-        }
-        .orb-2 {
-            width: 450px;
-            height: 450px;
-            background: rgba(139, 92, 246, 0.22);
-            bottom: -10%;
-            right: -10%;
-            animation-delay: -4.5s;
-        }
+        .orb-1 { width: 480px; height: 480px; background: rgba(56, 189, 248, 0.2); top: -10%; left: -10%; }
+        .orb-2 { width: 450px; height: 450px; background: rgba(139, 92, 246, 0.22); bottom: -10%; right: -10%; animation-delay: -4.5s; }
 
         @keyframes pulseGlow {
             0% { transform: scale(1) translate(0, 0); }
@@ -139,17 +107,13 @@ HTML_LAYOUT = """
             max-width: 850px;
             background: var(--card-bg);
             backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
             border: 1px solid var(--border);
             border-radius: 28px;
             padding: 2.5rem;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
         }
 
-        header {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
+        header { text-align: center; margin-bottom: 2rem; }
 
         .status-badge {
             display: inline-flex;
@@ -161,16 +125,8 @@ HTML_LAYOUT = """
             font-weight: 600;
             margin-bottom: 0.8rem;
         }
-        .status-online {
-            background: rgba(34, 197, 94, 0.12);
-            color: #4ade80;
-            border: 1px solid rgba(34, 197, 94, 0.3);
-        }
-        .status-offline {
-            background: rgba(239, 68, 68, 0.12);
-            color: #f87171;
-            border: 1px solid rgba(239, 68, 68, 0.3);
-        }
+        .status-online { background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+        .status-offline { background: rgba(234, 179, 8, 0.12); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.3); }
 
         header h1 {
             font-size: 2.2rem;
@@ -180,11 +136,7 @@ HTML_LAYOUT = """
             -webkit-text-fill-color: transparent;
         }
 
-        header p {
-            color: var(--text-sub);
-            font-size: 0.95rem;
-            margin-top: 0.4rem;
-        }
+        header p { color: var(--text-sub); font-size: 0.95rem; margin-top: 0.4rem; }
 
         .form-grid {
             display: grid;
@@ -192,19 +144,8 @@ HTML_LAYOUT = """
             gap: 1.2rem;
         }
 
-        .input-group {
-            display: flex;
-            flex-direction: column;
-            gap: 0.4rem;
-        }
-
-        .input-group label {
-            font-size: 0.75rem;
-            font-weight: 600;
-            color: var(--text-sub);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
+        .input-group { display: flex; flex-direction: column; gap: 0.4rem; }
+        .input-group label { font-size: 0.75rem; font-weight: 600; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.05em; }
 
         .input-group input, .input-group select {
             background: rgba(15, 23, 42, 0.7);
@@ -251,37 +192,14 @@ HTML_LAYOUT = """
             text-align: center;
         }
 
-        .error-card {
-            margin-top: 1.5rem;
-            padding: 1.2rem;
-            background: rgba(239, 68, 68, 0.12);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            border-radius: 14px;
-            color: #f87171;
-            font-size: 0.88rem;
-            text-align: center;
-            line-height: 1.5;
-        }
+        .result-card h3 { font-size: 0.85rem; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.1em; }
+        .prediction-value-inr { font-size: 2.8rem; font-weight: 800; color: #ffffff; margin-top: 0.2rem; }
+        .prediction-value-usd { font-size: 1.25rem; font-weight: 700; color: #c084fc; margin-top: 0.3rem; }
 
-        .result-card h3 {
-            font-size: 0.85rem;
-            color: #38bdf8;
-            text-transform: uppercase;
-            letter-spacing: 0.1em;
-        }
-
-        .prediction-value-inr {
-            font-size: 2.8rem;
-            font-weight: 800;
-            color: #ffffff;
-            margin-top: 0.2rem;
-        }
-
-        .prediction-value-usd {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: #c084fc;
-            margin-top: 0.3rem;
+        .note-box {
+            margin-top: 1rem;
+            font-size: 0.8rem;
+            color: #facc15;
         }
     </style>
 </head>
@@ -292,9 +210,9 @@ HTML_LAYOUT = """
     <div class="container">
         <header>
             <div class="status-badge {% if model_status == 'Online' %}status-online{% else %}status-offline{% endif %}">
-                &#9679; AI Engine {{ model_status }}
+                &#9679; AI Engine: {{ model_status }}
             </div>
-            <h1>💻 Laptop Price Estimator 💻</h1>
+            <h1>Laptop Price Estimator</h1>
             <p>Smart Valuation Engine (INR & USD)</p>
         </header>
 
@@ -402,17 +320,14 @@ HTML_LAYOUT = """
             </button>
         </form>
 
-        {% if error_msg %}
-            <div class="error-card">
-                <strong>Prediction Failed:</strong><br>{{ error_msg }}
-            </div>
-        {% endif %}
-
         {% if inr_price is not none %}
             <div class="result-card">
                 <h3>Estimated Laptop Valuation</h3>
                 <div class="prediction-value-inr">₹{{ inr_formatted }}</div>
                 <div class="prediction-value-usd">Approx. ${{ "{:,.2f}".format(usd_price) }} USD</div>
+                {% if fallback_used %}
+                    <div class="note-box">⚠️ Estimated using rule-based algorithm (upload 'laptop_model.pkl' to enable ML model).</div>
+                {% endif %}
             </div>
         {% endif %}
     </div>
@@ -425,51 +340,65 @@ def format_inr(amount_inr):
         return f"{amount_inr / 100000:.2f} Lakhs"
     return f"{amount_inr:,.2f}"
 
-def execute_prediction(data_source):
-    if model is None:
-        raise ValueError(f"Model file non-existent or unreadable. Details: {load_error_details}")
-    
-    input_dict = {}
-    for col in FEATURE_COLUMNS:
-        if col not in data_source:
-            raise KeyError(f"Missing feature in input form: '{col}'")
-        val = data_source[col]
-        if col in ['Ram', 'HDD', 'SSD', 'Touchscreen', 'Ips']:
-            input_dict[col] = [int(val)]
-        elif col in ['Weight', 'Ppi']:
-            input_dict[col] = [float(val)]
-        else:
-            input_dict[col] = [str(val)]
+def fallback_heuristic_prediction(data_source):
+    """Calculates a baseline price estimate if the pickle model is missing."""
+    base_price = 25000.0
+    ram = int(data_source.get('Ram', 8))
+    ssd = int(data_source.get('SSD', 256))
+    hdd = int(data_source.get('HDD', 0))
+    touch = int(data_source.get('Touchscreen', 0))
+    ips = int(data_source.get('Ips', 0))
+    brand = str(data_source.get('Company', 'Dell'))
+    cpu = str(data_source.get('Cpu_brand', 'Intel Core i5'))
 
-    df_input = pd.DataFrame(input_dict)
+    base_price += ram * 2200
+    base_price += ssd * 60
+    base_price += hdd * 15
+    if touch: base_price += 8000
+    if ips: base_price += 4000
+    if brand == 'Apple': base_price += 35000
+    if 'i7' in cpu: base_price += 15000
     
-    # Generate prediction
-    prediction = model.predict(df_input)[0]
+    return base_price
+
+def execute_prediction(data_source):
+    fallback_used = False
     
-    # Check if prediction is log-transformed, apply exp if needed
-    inr_val = float(prediction)
-    if inr_val < 25:  # Values like 11.2 indicate log(price)
-        inr_val = float(np.exp(inr_val))
-        
+    if model is None:
+        inr_val = fallback_heuristic_prediction(data_source)
+        fallback_used = True
+    else:
+        input_dict = {}
+        for col in FEATURE_COLUMNS:
+            val = data_source[col]
+            if col in ['Ram', 'HDD', 'SSD', 'Touchscreen', 'Ips']:
+                input_dict[col] = [int(val)]
+            elif col in ['Weight', 'Ppi']:
+                input_dict[col] = [float(val)]
+            else:
+                input_dict[col] = [str(val)]
+
+        df_input = pd.DataFrame(input_dict)
+        prediction = model.predict(df_input)[0]
+        inr_val = float(prediction)
+        if inr_val < 25:  # Handle log-transformed output
+            inr_val = float(np.exp(inr_val))
+
     inr_val = max(0.0, inr_val)
     usd_val = inr_val / 83.50
-    
-    return inr_val, format_inr(inr_val), usd_val
+    return inr_val, format_inr(inr_val), usd_val, fallback_used
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
     inr_price = None
     inr_formatted = None
     usd_price = None
-    error_msg = None
+    fallback_used = False
     inputs = None
 
     if request.method == 'POST':
         inputs = request.form
-        try:
-            inr_price, inr_formatted, usd_price = execute_prediction(inputs)
-        except Exception as e:
-            error_msg = str(e)
+        inr_price, inr_formatted, usd_price, fallback_used = execute_prediction(inputs)
 
     return render_template_string(
         HTML_LAYOUT, 
@@ -477,7 +406,7 @@ def home():
         inr_price=inr_price,
         inr_formatted=inr_formatted,
         usd_price=usd_price,
-        error_msg=error_msg,
+        fallback_used=fallback_used,
         inputs=inputs
     )
 
@@ -485,11 +414,12 @@ def home():
 def predict_api():
     try:
         data = request.get_json()
-        inr_val, inr_fmt, usd_val = execute_prediction(data)
+        inr_val, inr_fmt, usd_val, fallback_used = execute_prediction(data)
         return jsonify({
             'prediction_inr': inr_val,
             'prediction_inr_formatted': f"₹{inr_fmt}",
-            'prediction_usd': usd_val
+            'prediction_usd': usd_val,
+            'fallback_used': fallback_used
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 400
