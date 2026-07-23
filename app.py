@@ -8,24 +8,31 @@ app = Flask(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Checks for decision_model.pkl or model.pkl in the root directory
-MODEL_PATH = os.path.join(BASE_DIR, 'decision_model.pkl')
+# Checks for laptop_model.pkl or model.pkl in the root directory
+MODEL_PATH = os.path.join(BASE_DIR, 'laptop_model.pkl')
 if not os.path.exists(MODEL_PATH):
     MODEL_PATH = os.path.join(BASE_DIR, 'model.pkl')
 
-# Exact feature names extracted directly from decision_model.pkl
+# Expected feature columns for the Laptop Price Prediction model
 FEATURE_COLUMNS = [
-    'Age',
-    'Gender',
-    'Region',
-    'Occupation',
-    'Income'
+    'Company',
+    'TypeName',
+    'Ram',
+    'Weight',
+    'Touchscreen',
+    'Ips',
+    'Ppi',
+    'Cpu_brand',
+    'HDD',
+    'SSD',
+    'Gpu_brand',
+    'Os'
 ]
 
 model = None
 model_status = "Offline"
 
-# Load model using python's built-in pickle module
+# Load pickled model (or pipeline)
 if os.path.exists(MODEL_PATH):
     try:
         with open(MODEL_PATH, 'rb') as f:
@@ -42,16 +49,16 @@ HTML_LAYOUT = """
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>✨ Decision Classifier AI ✨</title>
+    <title>💻 Laptop Price Estimator AI 💻</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
             --bg: #0b0f19;
-            --card-bg: rgba(23, 31, 51, 0.78);
-            --border: rgba(139, 92, 246, 0.25);
-            --accent-pink: #ec4899;
-            --accent-purple: #8b5cf6;
+            --card-bg: rgba(23, 31, 51, 0.82);
+            --border: rgba(56, 189, 248, 0.25);
             --accent-cyan: #38bdf8;
+            --accent-purple: #8b5cf6;
+            --accent-pink: #ec4899;
             --text-main: #f8fafc;
             --text-sub: #94a3b8;
         }
@@ -75,7 +82,7 @@ HTML_LAYOUT = """
             overflow-x: hidden;
         }
 
-        /* Animated Glowing Background Orbs */
+        /* Ambient Glowing Background Lights */
         .glow-orb {
             position: absolute;
             border-radius: 50%;
@@ -86,14 +93,14 @@ HTML_LAYOUT = """
         .orb-1 {
             width: 480px;
             height: 480px;
-            background: rgba(139, 92, 246, 0.22);
+            background: rgba(56, 189, 248, 0.2);
             top: -10%;
             left: -10%;
         }
         .orb-2 {
             width: 450px;
             height: 450px;
-            background: rgba(236, 72, 153, 0.2);
+            background: rgba(139, 92, 246, 0.22);
             bottom: -10%;
             right: -10%;
             animation-delay: -4.5s;
@@ -108,7 +115,7 @@ HTML_LAYOUT = """
             position: relative;
             z-index: 1;
             width: 100%;
-            max-width: 650px;
+            max-width: 850px;
             background: var(--card-bg);
             backdrop-filter: blur(24px);
             -webkit-backdrop-filter: blur(24px);
@@ -151,9 +158,9 @@ HTML_LAYOUT = """
         }
 
         header h1 {
-            font-size: 2.1rem;
+            font-size: 2.2rem;
             font-weight: 800;
-            background: linear-gradient(135deg, #c084fc, #f472b6, #38bdf8);
+            background: linear-gradient(135deg, #38bdf8, #c084fc, #f472b6);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
@@ -196,14 +203,14 @@ HTML_LAYOUT = """
         }
 
         .input-group input:focus, .input-group select:focus {
-            border-color: var(--accent-purple);
-            box-shadow: 0 0 12px rgba(139, 92, 246, 0.4);
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
         }
 
         .btn-submit {
             grid-column: 1 / -1;
             margin-top: 1rem;
-            background: linear-gradient(135deg, var(--accent-purple) 0%, var(--accent-pink) 100%);
+            background: linear-gradient(135deg, var(--accent-cyan) 0%, var(--accent-purple) 100%);
             color: #fff;
             border: none;
             padding: 1.1rem;
@@ -212,19 +219,19 @@ HTML_LAYOUT = """
             font-weight: 700;
             cursor: pointer;
             transition: all 0.3s ease;
-            box-shadow: 0 4px 20px rgba(139, 92, 246, 0.4);
+            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.4);
         }
 
         .btn-submit:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 25px rgba(139, 92, 246, 0.6);
+            box-shadow: 0 8px 25px rgba(56, 189, 248, 0.6);
         }
 
         .result-card {
             margin-top: 2rem;
             padding: 1.8rem;
-            background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(236, 72, 153, 0.18) 100%);
-            border: 1px solid rgba(139, 92, 246, 0.4);
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.18) 0%, rgba(139, 92, 246, 0.18) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.4);
             border-radius: 20px;
             text-align: center;
             animation: popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -248,18 +255,25 @@ HTML_LAYOUT = """
 
         .result-card h3 {
             font-size: 0.85rem;
-            color: #c084fc;
+            color: #38bdf8;
             text-transform: uppercase;
             letter-spacing: 0.1em;
         }
 
-        .prediction-value {
-            font-size: 2.5rem;
+        .prediction-value-inr {
+            font-size: 2.8rem;
             font-weight: 800;
             color: #ffffff;
-            margin-top: 0.4rem;
-            text-transform: uppercase;
-            text-shadow: 0 0 25px rgba(139, 92, 246, 0.6);
+            margin-top: 0.2rem;
+            text-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
+        }
+
+        .prediction-value-usd {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #c084fc;
+            margin-top: 0.3rem;
+            text-shadow: 0 0 15px rgba(192, 132, 252, 0.4);
         }
     </style>
 </head>
@@ -272,38 +286,111 @@ HTML_LAYOUT = """
             <div class="status-badge {% if model_status == 'Online' %}status-online{% else %}status-offline{% endif %}">
                 ● AI Engine {{ model_status }}
             </div>
-            <h1>✨ Decision Classifier AI ✨</h1>
-            <p>Smart Decision Tree Prediction Engine</p>
+            <h1>💻 Laptop Price Estimator 💻</h1>
+            <p>Smart Valuation Engine (INR & USD)</p>
         </header>
 
         <form method="POST" action="/" class="form-grid">
             <div class="input-group">
-                <label>Age</label>
-                <input type="number" name="Age" value="{{ inputs['Age'] if inputs else '30' }}" required>
+                <label>Brand</label>
+                <select name="Company">
+                    {% for brand in ['Dell', 'HP', 'Lenovo', 'Asus', 'Acer', 'Apple', 'MSI', 'Toshiba', 'Samsung'] %}
+                        <option value="{{ brand }}" {% if inputs and inputs['Company'] == brand %}selected{% endif %}>{{ brand }}</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <div class="input-group">
-                <label>Gender (Numerical Encoding)</label>
-                <input type="number" name="Gender" value="{{ inputs['Gender'] if inputs else '1' }}" placeholder="e.g., 0 or 1" required>
+                <label>Type Name</label>
+                <select name="TypeName">
+                    {% for t in ['Notebook', 'Gaming', 'Ultrabook', '2 in 1 Convertible', 'Workstation', 'Netbook'] %}
+                        <option value="{{ t }}" {% if inputs and inputs['TypeName'] == t %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <div class="input-group">
-                <label>Region (Numerical Encoding)</label>
-                <input type="number" name="Region" value="{{ inputs['Region'] if inputs else '0' }}" placeholder="e.g., 0, 1, 2" required>
+                <label>RAM (GB)</label>
+                <select name="Ram">
+                    {% for r in [2, 4, 6, 8, 12, 16, 24, 32, 64] %}
+                        <option value="{{ r }}" {% if inputs and inputs['Ram'] == r|string %}selected{% elif not inputs and r == 8 %}selected{% endif %}>{{ r }} GB</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <div class="input-group">
-                <label>Occupation (Numerical Encoding)</label>
-                <input type="number" name="Occupation" value="{{ inputs['Occupation'] if inputs else '1' }}" placeholder="e.g., 0, 1, 2" required>
+                <label>Weight (kg)</label>
+                <input type="number" step="0.1" name="Weight" value="{{ inputs['Weight'] if inputs else '1.8' }}" required>
             </div>
 
-            <div class="input-group" style="grid-column: 1 / -1;">
-                <label>Income</label>
-                <input type="number" step="any" name="Income" value="{{ inputs['Income'] if inputs else '50000' }}" required>
+            <div class="input-group">
+                <label>Touchscreen</label>
+                <select name="Touchscreen">
+                    <option value="0" {% if inputs and inputs['Touchscreen'] == '0' %}selected{% endif %}>No (0)</option>
+                    <option value="1" {% if inputs and inputs['Touchscreen'] == '1' %}selected{% endif %}>Yes (1)</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>IPS Display</label>
+                <select name="Ips">
+                    <option value="0" {% if inputs and inputs['Ips'] == '0' %}selected{% endif %}>No (0)</option>
+                    <option value="1" {% if inputs and inputs['Ips'] == '1' %}selected{% endif %}>Yes (1)</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>Screen PPI</label>
+                <input type="number" step="any" name="Ppi" value="{{ inputs['Ppi'] if inputs else '141' }}" required>
+            </div>
+
+            <div class="input-group">
+                <label>CPU Brand</label>
+                <select name="Cpu_brand">
+                    {% for cpu in ['Intel Core i5', 'Intel Core i7', 'Intel Core i3', 'AMD Processor', 'Other Intel Processor'] %}
+                        <option value="{{ cpu }}" {% if inputs and inputs['Cpu_brand'] == cpu %}selected{% endif %}>{{ cpu }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>HDD Storage (GB)</label>
+                <select name="HDD">
+                    {% for hdd in [0, 128, 256, 512, 1024, 2048] %}
+                        <option value="{{ hdd }}" {% if inputs and inputs['HDD'] == hdd|string %}selected{% endif %}>{{ hdd }} GB</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>SSD Storage (GB)</label>
+                <select name="SSD">
+                    {% for ssd in [0, 8, 128, 256, 512, 1024] %}
+                        <option value="{{ ssd }}" {% if inputs and inputs['SSD'] == ssd|string %}selected{% elif not inputs and ssd == 256 %}selected{% endif %}>{{ ssd }} GB</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>GPU Brand</label>
+                <select name="Gpu_brand">
+                    {% for gpu in ['Intel', 'Nvidia', 'AMD'] %}
+                        <option value="{{ gpu }}" {% if inputs and inputs['Gpu_brand'] == gpu %}selected{% endif %}>{{ gpu }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label>Operating System</label>
+                <select name="Os">
+                    {% for os_opt in ['Windows', 'Mac', 'Others/No OS'] %}
+                        <option value="{{ os_opt }}" {% if inputs and inputs['Os'] == os_opt %}selected{% endif %}>{{ os_opt }}</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <button type="submit" class="btn-submit">
-                ✨ Predict Decision ✨
+                ✨ Estimate Laptop Price ✨
             </button>
         </form>
 
@@ -313,10 +400,11 @@ HTML_LAYOUT = """
             </div>
         {% endif %}
 
-        {% if prediction_result is not none %}
+        {% if inr_price is not none %}
             <div class="result-card">
-                <h3>Predicted Decision Output</h3>
-                <div class="prediction-value">{{ prediction_result }}</div>
+                <h3>Estimated Laptop Valuation</h3>
+                <div class="prediction-value-inr">₹{{ inr_formatted }}</div>
+                <div class="prediction-value-usd">Approx. ${{ "{:,.2f}".format(usd_price) }} USD</div>
             </div>
         {% endif %}
     </div>
@@ -324,38 +412,65 @@ HTML_LAYOUT = """
 </html>
 """
 
+def format_inr(amount_inr):
+    """Formats numeric INR into Lakhs or standard comma formatting."""
+    if amount_inr >= 100000:
+        return f"{amount_inr / 100000:.2f} Lakhs"
+    else:
+        return f"{amount_inr:,.2f}"
+
 def execute_prediction(data_source):
-    """Parses numeric input features and queries the DecisionTreeClassifier."""
+    """Parses features and runs prediction through the pipeline/model."""
     if model is None:
-        raise ValueError("Model is not loaded. Ensure decision_model.pkl exists in the root directory.")
+        raise ValueError("Model is not loaded. Ensure laptop_model.pkl exists in the root directory.")
     
     input_dict = {}
     for col in FEATURE_COLUMNS:
         if col not in data_source:
             raise KeyError(f"Missing required feature: '{col}'")
-        input_dict[col] = [float(data_source[col])]
+        val = data_source[col]
+        # Parse numeric features vs string/categorical features
+        if col in ['Ram', 'HDD', 'SSD', 'Touchscreen', 'Ips']:
+            input_dict[col] = [int(val)]
+        elif col in ['Weight', 'Ppi']:
+            input_dict[col] = [float(val)]
+        else:
+            input_dict[col] = [str(val)]
 
     df_input = pd.DataFrame(input_dict)
-    prediction = model.predict(df_input)
-    return str(prediction[0])
+    
+    # Predict (Handles log-transformed models if applied, otherwise raw price)
+    prediction = model.predict(df_input)[0]
+    
+    # If the target variable was log-transformed (e.g. np.log(price)), exponentiate:
+    # prediction = np.exp(prediction)
+    
+    inr_val = max(0.0, float(prediction))
+    usd_val = inr_val / 83.50  # Approx conversion rate
+    
+    return inr_val, format_inr(inr_val), usd_val
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
-    prediction_result = None
+    inr_price = None
+    inr_formatted = None
+    usd_price = None
     error_msg = None
     inputs = None
 
     if request.method == 'POST':
         inputs = request.form
         try:
-            prediction_result = execute_prediction(inputs)
+            inr_price, inr_formatted, usd_price = execute_prediction(inputs)
         except Exception as e:
             error_msg = f"Prediction Error: {str(e)}"
 
     return render_template_string(
         HTML_LAYOUT, 
         model_status=model_status, 
-        prediction_result=prediction_result,
+        inr_price=inr_price,
+        inr_formatted=inr_formatted,
+        usd_price=usd_price,
         error_msg=error_msg,
         inputs=inputs
     )
@@ -364,15 +479,14 @@ def home():
 def predict_api():
     try:
         data = request.get_json()
-        result = execute_prediction(data)
+        inr_val, inr_fmt, usd_val = execute_prediction(data)
         return jsonify({
-            'prediction': result
+            'prediction_inr': inr_val,
+            'prediction_inr_formatted': f"₹{inr_fmt}",
+            'prediction_usd': usd_val
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 400
-
-# WSGI Application Handler for Vercel Serverless Execution
-app = app
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
