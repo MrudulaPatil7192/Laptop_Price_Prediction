@@ -10,36 +10,47 @@ app = Flask(__name__)
 # Resolve base directory robustly for Vercel / Cloud environments
 BASE_DIR = Path(__file__).resolve().parent
 
-# Check for model files with different potential extensions/names
-POSSIBLE_MODEL_PATHS = [
-    BASE_DIR / "laptop_model.pkl",
-    BASE_DIR / "model.pkl",
-    BASE_DIR / "laptop_model.sav",
-    BASE_DIR / "model.sav",
-    BASE_DIR / "laptop_model.joblib"
+# List of all possible model filenames & extensions to scan automatically
+POSSIBLE_MODEL_NAMES = [
+    "laptop_model.pkl",
+    "model.pkl",
+    "laptop_model.sav",
+    "model.sav",
+    "laptop_model.joblib",
+    "model.joblib",
+    "pipe.pkl"
 ]
 
 model = None
-model_status = "Offline"
+model_status = "Missing"
 found_model_path = None
+load_error_details = ""
 
-for path in POSSIBLE_MODEL_PATHS:
-    if path.exists():
-        found_model_path = path
+# Scan project root for any valid model file
+for name in POSSIBLE_MODEL_NAMES:
+    candidate_path = BASE_DIR / name
+    if candidate_path.exists():
+        found_model_path = candidate_path
         break
 
-# Load the pickle file safely
+# Attempt to load the discovered model
 if found_model_path:
     try:
-        with open(found_model_path, 'rb') as f:
-            model = pickle.load(f)
+        # Check joblib vs pickle
+        if str(found_model_path).endswith('.joblib'):
+            import joblib
+            model = joblib.load(found_model_path)
+        else:
+            with open(found_model_path, 'rb') as f:
+                model = pickle.load(f)
         model_status = "Online"
     except Exception as e:
-        model_status = f"Error loading model: {str(e)}"
+        model_status = "Error Loading"
+        load_error_details = str(e)
 else:
-    model_status = "Missing"
+    load_error_details = f"Scanned folder '{BASE_DIR}', but could not find any of: {POSSIBLE_MODEL_NAMES}"
 
-# Feature names used during model training
+# Expected feature columns for predictions
 FEATURE_COLUMNS = [
     'Company',
     'TypeName',
@@ -70,7 +81,6 @@ HTML_LAYOUT = """
             --border: rgba(56, 189, 248, 0.25);
             --accent-cyan: #38bdf8;
             --accent-purple: #8b5cf6;
-            --accent-pink: #ec4899;
             --text-main: #f8fafc;
             --text-sub: #94a3b8;
         }
@@ -94,7 +104,6 @@ HTML_LAYOUT = """
             overflow-x: hidden;
         }
 
-        /* Ambient Glowing Background Lights */
         .glow-orb {
             position: absolute;
             border-radius: 50%;
@@ -135,12 +144,6 @@ HTML_LAYOUT = """
             border-radius: 28px;
             padding: 2.5rem;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-            animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        @keyframes slideUp {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
         }
 
         header {
@@ -246,23 +249,18 @@ HTML_LAYOUT = """
             border: 1px solid rgba(56, 189, 248, 0.4);
             border-radius: 20px;
             text-align: center;
-            animation: popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
         }
 
         .error-card {
             margin-top: 1.5rem;
-            padding: 1rem 1.2rem;
+            padding: 1.2rem;
             background: rgba(239, 68, 68, 0.12);
             border: 1px solid rgba(239, 68, 68, 0.3);
             border-radius: 14px;
             color: #f87171;
             font-size: 0.88rem;
             text-align: center;
-        }
-
-        @keyframes popIn {
-            from { opacity: 0; transform: scale(0.92); }
-            to { opacity: 1; transform: scale(1); }
+            line-height: 1.5;
         }
 
         .result-card h3 {
@@ -277,7 +275,6 @@ HTML_LAYOUT = """
             font-weight: 800;
             color: #ffffff;
             margin-top: 0.2rem;
-            text-shadow: 0 0 25px rgba(56, 189, 248, 0.5);
         }
 
         .prediction-value-usd {
@@ -285,7 +282,6 @@ HTML_LAYOUT = """
             font-weight: 700;
             color: #c084fc;
             margin-top: 0.3rem;
-            text-shadow: 0 0 15px rgba(192, 132, 252, 0.4);
         }
     </style>
 </head>
@@ -296,9 +292,9 @@ HTML_LAYOUT = """
     <div class="container">
         <header>
             <div class="status-badge {% if model_status == 'Online' %}status-online{% else %}status-offline{% endif %}">
-                ● AI Engine {{ model_status }}
+                &#9679; AI Engine {{ model_status }}
             </div>
-            <h1>Laptop Price Estimator</h1>
+            <h1>💻 Laptop Price Estimator 💻</h1>
             <p>Smart Valuation Engine (INR & USD)</p>
         </header>
 
@@ -402,13 +398,13 @@ HTML_LAYOUT = """
             </div>
 
             <button type="submit" class="btn-submit">
-                Estimate Laptop Price
+                ✨ Estimate Laptop Price ✨
             </button>
         </form>
 
         {% if error_msg %}
             <div class="error-card">
-                {{ error_msg }}
+                <strong>Prediction Failed:</strong><br>{{ error_msg }}
             </div>
         {% endif %}
 
@@ -425,20 +421,18 @@ HTML_LAYOUT = """
 """
 
 def format_inr(amount_inr):
-    """Formats numeric INR into Lakhs or standard comma representation."""
     if amount_inr >= 100000:
         return f"{amount_inr / 100000:.2f} Lakhs"
-    else:
-        return f"{amount_inr:,.2f}"
+    return f"{amount_inr:,.2f}"
 
 def execute_prediction(data_source):
     if model is None:
-        raise ValueError(f"Model file is missing or failed to load. Ensure 'laptop_model.pkl' or 'model.pkl' is uploaded to root directory.")
+        raise ValueError(f"Model file non-existent or unreadable. Details: {load_error_details}")
     
     input_dict = {}
     for col in FEATURE_COLUMNS:
         if col not in data_source:
-            raise KeyError(f"Missing required feature: '{col}'")
+            raise KeyError(f"Missing feature in input form: '{col}'")
         val = data_source[col]
         if col in ['Ram', 'HDD', 'SSD', 'Touchscreen', 'Ips']:
             input_dict[col] = [int(val)]
@@ -449,10 +443,15 @@ def execute_prediction(data_source):
 
     df_input = pd.DataFrame(input_dict)
     
+    # Generate prediction
     prediction = model.predict(df_input)[0]
     
-    # If trained with log transformation (e.g. np.log(price)), apply np.exp(prediction)
-    inr_val = max(0.0, float(prediction))
+    # Check if prediction is log-transformed, apply exp if needed
+    inr_val = float(prediction)
+    if inr_val < 25:  # Values like 11.2 indicate log(price)
+        inr_val = float(np.exp(inr_val))
+        
+    inr_val = max(0.0, inr_val)
     usd_val = inr_val / 83.50
     
     return inr_val, format_inr(inr_val), usd_val
@@ -470,7 +469,7 @@ def home():
         try:
             inr_price, inr_formatted, usd_price = execute_prediction(inputs)
         except Exception as e:
-            error_msg = f"Prediction Error: {str(e)}"
+            error_msg = str(e)
 
     return render_template_string(
         HTML_LAYOUT, 
@@ -495,7 +494,6 @@ def predict_api():
     except Exception as e:
         return jsonify({'error': str(e)}), 400
 
-# Required for Vercel Serverless Function deployment
 app = app
 
 if __name__ == '__main__':
