@@ -7,18 +7,20 @@ from flask import Flask, render_template_string, request, jsonify
 
 app = Flask(__name__)
 
-# Base directory pathing for Vercel
+# Base directory pathing for Vercel execution environment
 BASE_DIR = Path(__file__).resolve().parent
 
-# Check for model files
+# List of common names people use for saving ML model pipelines
 POSSIBLE_MODEL_NAMES = [
     "laptop_model.pkl",
     "model.pkl",
-    "laptop_model.sav",
-    "model.sav",
+    "pipe.pkl",
+    "df.pkl",
     "laptop_model.joblib",
     "model.joblib",
-    "pipe.pkl"
+    "pipe.joblib",
+    "laptop_model.sav",
+    "model.sav"
 ]
 
 model = None
@@ -26,6 +28,7 @@ model_status = "Offline (Fallback Active)"
 found_model_path = None
 load_error_details = ""
 
+# Scan project root directory for any valid model file
 for name in POSSIBLE_MODEL_NAMES:
     candidate_path = BASE_DIR / name
     if candidate_path.exists():
@@ -326,7 +329,7 @@ HTML_LAYOUT = """
                 <div class="prediction-value-inr">₹{{ inr_formatted }}</div>
                 <div class="prediction-value-usd">Approx. ${{ "{:,.2f}".format(usd_price) }} USD</div>
                 {% if fallback_used %}
-                    <div class="note-box">⚠️ Estimated using rule-based algorithm (upload 'laptop_model.pkl' to enable ML model).</div>
+                    <div class="note-box">⚠️ Estimated using rule-based algorithm (upload model file to GitHub to enable ML model).</div>
                 {% endif %}
             </div>
         {% endif %}
@@ -341,7 +344,6 @@ def format_inr(amount_inr):
     return f"{amount_inr:,.2f}"
 
 def fallback_heuristic_prediction(data_source):
-    """Calculates a baseline price estimate if the pickle model is missing."""
     base_price = 25000.0
     ram = int(data_source.get('Ram', 8))
     ssd = int(data_source.get('SSD', 256))
@@ -381,7 +383,9 @@ def execute_prediction(data_source):
         df_input = pd.DataFrame(input_dict)
         prediction = model.predict(df_input)[0]
         inr_val = float(prediction)
-        if inr_val < 25:  # Handle log-transformed output
+        
+        # Handle log-transformed model outputs (e.g., np.log(price))
+        if inr_val < 25:
             inr_val = float(np.exp(inr_val))
 
     inr_val = max(0.0, inr_val)
