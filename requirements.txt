@@ -1,4 +1,5 @@
-Flask
-scikit-learn
+flask
 numpy
 pandas
+scikit-learn
+gunicorn
